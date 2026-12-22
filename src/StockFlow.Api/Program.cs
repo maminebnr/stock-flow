@@ -1,7 +1,13 @@
 using Asp.Versioning;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
-
+using StockFlow.Api.Errors;
+using StockFlow.Application;
+using StockFlow.Application.Interfaces;
+using StockFlow.Application.Mapping;
+using StockFlow.Application.Services;
+using StockFlow.Infrastructure;
+using StockFlow.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -9,7 +15,6 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(o =>
 {
@@ -33,7 +38,8 @@ builder.Services.AddApiVersioning(o =>
 {
     o.GroupNameFormat = "'v'VVV";
     o.SubstituteApiVersionInUrl = true;
-});
+})
+.AddOpenApi();
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
 options.UseSqlServer(
@@ -41,16 +47,26 @@ builder.Configuration.GetConnectionString("Default"));
 if (builder.Environment.IsDevelopment())
 options.EnableSensitiveDataLogging();
 });
-builder.Services.AddScoped<IUnitOfWork>(sp => (IUnitOfWork)sp.GetRequiredService<AppDbContext>());builder.Services.AddScoped<IProductRepository, ProductRepository>();
+builder.Services.AddAutoMapper(cfg => cfg.AddProfile<MappingProfile>());
+builder.Services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<AppDbContext>());
+builder.Services.AddScoped<IProductRepository, ProductRepository>();
+builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
+builder.Services.AddScoped<IProductService, ProductService>();
+builder.Services.AddApplicationServices(builder.Configuration);
+builder.Services.AddInfrastructureServices(builder.Configuration);
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<DomainExceptionHandler>();
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().WithDocumentPerVersion();
     app.UseSwagger();
     app.UseSwaggerUI(); // → /swagger
 }
+app.UseExceptionHandler();
+
 
 app.UseHttpsRedirection();
 
@@ -59,7 +75,3 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
-
-internal interface IUnitOfWork
-{
-}

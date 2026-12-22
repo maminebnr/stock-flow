@@ -2,6 +2,7 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using StockFlow.Infrastructure.Persistence;
 
 [ApiController]
 [ApiVersion("1.0")]

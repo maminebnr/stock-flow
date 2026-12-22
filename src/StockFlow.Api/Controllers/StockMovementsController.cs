@@ -1,9 +1,14 @@
+using Asp.Versioning;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using StockFlow.Api.Dtos;
+using StockFlow.Application.Dtos;
+using StockFlow.Infrastructure.Persistence;
 
 //controller for stock movements
 
+[ApiController]
+[ApiVersion("1.0")]
+[Route("api/v{version:apiVersion}/stock-movements")]
 public class StockMovementsController(AppDbContext db) : ControllerBase
 {
     [HttpGet("low-stock")]
