@@ -1,22 +1,30 @@
 using Asp.Versioning;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
+using StockFlow.Api.Security;
 using StockFlow.Application.Dtos;
-using StockFlow.Infrastructure.Persistence;
+using StockFlow.Application.Interfaces;
 
-//controller for stock movements
+namespace StockFlow.Api.Controllers;
 
 [ApiController]
 [ApiVersion("1.0")]
-[Route("api/v{version:apiVersion}/stock-movements")]
-public class StockMovementsController(AppDbContext db) : ControllerBase
+[Route("api/v{version:apiVersion}/products/{productId:int}/movements")]
+[Authorize]
+public class StockMovementsController(IProductService stock) : ControllerBase
 {
-    [HttpGet("low-stock")]
-    public async Task<ActionResult<IEnumerable<ProductReadDto>>> GetLowStock(CancellationToken ct)
-    {
-        var items = await db.Products.AsNoTracking()
-        .Where(p => p.IsActive && p.Quantity <= p.ReorderLevel)
-        .OrderBy(p => p.Quantity).ToListAsync(ct);
-        return Ok(items.Select(p => p.ToReadDto()));
-    }
+    [Authorize(Policy = Policies.CanMoveStock)]
+    [HttpPost]
+    public async Task<ActionResult<MovementResultDto>> Record(
+        int productId,
+        MovementCreateDto dto,
+        CancellationToken ct)
+        => Ok(new MovementResultDto(
+            await stock.RecordMovementAsync(productId, dto, User.GetUserId(), ct)));
+
+    [HttpGet]
+    public async Task<ActionResult<IReadOnlyList<MovementReadDto>>> History(
+        int productId,
+        CancellationToken ct)
+        => Ok(await stock.GetHistoryAsync(productId, ct));
 }

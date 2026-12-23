@@ -12,6 +12,8 @@ public class StockMovementConfiguration : IEntityTypeConfiguration<StockMovement
         e.HasIndex(m => new { m.ProductId, m.Date });
         e.HasOne(m => m.Product).WithMany(p => p.Movements)
         .HasForeignKey(m => m.ProductId).OnDelete(DeleteBehavior.Restrict);
+        e.HasOne(m => m.User).WithMany()
+        .HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

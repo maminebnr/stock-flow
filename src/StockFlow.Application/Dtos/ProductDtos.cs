@@ -29,3 +29,13 @@ public record MovementCreateDto
     [StringLength(500)]
     public string? Reason { get; init; }
 }
+
+public sealed record MovementResultDto(int Quantity);
+
+public sealed record MovementReadDto(
+    int Id,
+    MovementType Type,
+    int Quantity,
+    DateTimeOffset Date,
+    string? Reason,
+    int? UserId);

@@ -11,6 +11,7 @@ public class MappingProfile : Profile
         CreateMap<Product, ProductDetailsDto>()
         .ForMember(d => d.CategoryName, o => o.MapFrom(s => s.Category.Name));
         CreateMap<ProductCreateDto, Product>();
+        CreateMap<User, UserDto>();
     }
 
 }

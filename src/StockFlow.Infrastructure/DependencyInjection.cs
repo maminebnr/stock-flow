@@ -4,7 +4,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using StockFlow.Application.Interfaces;
 using StockFlow.Infrastructure.Persistence;
+using StockFlow.Infrastructure.Repositories;
+using StockFlow.Infrastructure.Security;
 namespace StockFlow.Infrastructure;
+
 public static class DependencyInjection
 {
     public static void AddInfrastructureServices(this IServiceCollection services, IConfiguration config)
@@ -13,6 +16,10 @@ public static class DependencyInjection
  o.UseSqlServer(config.GetConnectionString("Default")));
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<AppDbContext>());
         services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<ICategoryRepository, CategoryRepository>();
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddSingleton<IPasswordService, PasswordService>(); // sans état : Singleton
+        services.AddSingleton<ITokenService, TokenService>();
     }
 }
 

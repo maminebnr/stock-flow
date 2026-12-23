@@ -10,4 +10,5 @@ public interface IProductService
     Task<ProductReadDto> CreateAsync(ProductCreateDto dto, CancellationToken ct);
     Task UpdateAsync(int id, ProductUpdateDto dto, CancellationToken ct);
     Task<int> RecordMovementAsync(int productId, MovementCreateDto dto, int? userId, CancellationToken ct);
+    Task<IReadOnlyList<MovementReadDto>> GetHistoryAsync(int productId, CancellationToken ct);
 }

@@ -56,4 +56,23 @@ public class ProductService(
         await uow.SaveChangesAsync(ct);
         return p.Quantity;
     }
+
+    public async Task<IReadOnlyList<MovementReadDto>> GetHistoryAsync(
+        int productId,
+        CancellationToken ct)
+    {
+        if (await products.GetByIdAsync(productId, ct) is null)
+            throw new NotFoundException("Produit", productId);
+
+        var movements = await products.GetMovementsAsync(productId, ct);
+        return movements
+            .Select(m => new MovementReadDto(
+                m.Id,
+                m.Type,
+                m.Quantity,
+                new DateTimeOffset(DateTime.SpecifyKind(m.Date, DateTimeKind.Utc)),
+                m.Reason,
+                m.UserId))
+            .ToList();
+    }
 }
