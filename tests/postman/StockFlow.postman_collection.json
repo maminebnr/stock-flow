@@ -1,0 +1,249 @@
+{
+    "info": {
+        "name": "StockFlow",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "auth": {
+        "type": "bearer",
+        "bearer": [
+            {
+                "key": "token",
+                "value": "{{token}}",
+                "type": "string"
+            }
+        ]
+    },
+    "variable": [
+        {
+            "key": "token",
+            "value": ""
+        },
+        {
+            "key": "productId",
+            "value": ""
+        }
+    ],
+    "item": [
+        {
+            "name": "1. Login admin",
+            "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "header": [
+                    {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                    }
+                ],
+                "auth": {
+                    "type": "noauth"
+                },
+                "body": {
+                    "mode": "raw",
+                    "raw": "{ \"email\": \"admin@stockflow.tn\", \"password\": \"{{adminPassword}}\" }"
+                }
+            },
+            "event": [
+                {
+                    "listen": "test",
+                    "script": {
+                        "exec": [
+                            "pm.test(\"Code 200\", () => pm.response.to.have.status(200));",
+                            "pm.collectionVariables.set(\"token\", pm.response.json().accessToken);"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "name": "2. Créer un produit",
+            "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/api/v1/products",
+                "header": [
+                    {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                    }
+                ],
+                "body": {
+                    "mode": "raw",
+                    "raw":
+"{ \"sku\": \"PRD-{{$timestamp}}\", \"name\": \"Produit Newman\", \"price\": 25, \"quantity\":10, \"categoryId\": 1 }"
+                }
+            },
+            "event": [
+                {
+                    "listen": "test",
+                    "script": {
+                        "exec": [
+                            "pm.test(\"Code 201\", () => pm.response.to.have.status(201));",
+                            "const p = pm.response.json();",
+                            "pm.collectionVariables.set(\"productId\", p.id);",
+                            "pm.test(\"Stock initial 10\", () => pm.expect(p.quantity).to.eql(10));"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "name": "3. Entrée de stock",
+            "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/api/v1/products/{{productId}}/movements",
+                "header": [
+                    {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                    }
+                ],
+                "body": {
+                    "mode": "raw",
+                    "raw": "{ \"type\": \"In\", \"quantity\": 5, \"reason\": \"Réception\" }"
+                }
+            },
+            "event": [
+                {
+                    "listen": "test",
+                    "script": {
+                        "exec": [
+                            "pm.test(\"Code 200\", () => pm.response.to.have.status(200));",
+                            "pm.test(\"Nouveau stock 15\", () => pm.expect(pm.response.json().newQuantity).to.eql(15));"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "name": "4. Sortie impossible",
+            "request": {
+                "method": "POST",
+                "url": "{{baseUrl}}/api/v1/products/{{productId}}/movements",
+                "header": [
+                    {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                    }
+                ],
+                "body": {
+                    "mode": "raw",
+                    "raw": "{ \"type\": \"Out\", \"quantity\": 999, \"reason\": \"Trop\" }"
+                }
+            },
+            "event": [
+                {
+                    "listen": "test",
+                    "script": {
+                        "exec": [
+                            "pm.test(\"Code 422\", () => pm.response.to.have.status(422));",
+"pm.test(\"ProblemDetails avec traceId\", () => pm.expect(pm.response.json()).to.have.property(\"traceId\"));"
+                         ]
+                    }
+                }
+            ]
+        },
+        {
+            "name": "5. Produit inconnu",
+            "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/api/v1/products/999999"
+            },
+            "event": [
+                {
+                    "listen": "test",
+                    "script": {
+                        "exec": [
+                            "pm.test(\"Code 404\", () => pm.response.to.have.status(404));"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "name": "6. Suppression refusée (historique)",
+            "request": {
+                "method": "DELETE",
+                "url": "{{baseUrl}}/api/v1/products/{{productId}}"
+            },
+            "event": [
+                {
+                    "listen": "test",
+                    "script": {
+                        "exec": [
+                            "pm.test(\"Code 409\", () => pm.response.to.have.status(409));"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "name": "7. Désactiver le produit",
+            "request": {
+                "method": "PUT",
+                "url": "{{baseUrl}}/api/v1/products/{{productId}}",
+                "header": [
+                    {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                    }
+                ],
+                "body": {
+                    "mode": "raw",
+                    "raw": "{ \"name\": \"Produit Newman\", \"price\": 25, \"reorderLevel\": 5, \"isActive\": false }"
+                }
+            },
+            "event": [
+                {
+                    "listen": "test",
+                    "script": {
+                        "exec": [
+                            "pm.test(\"Code 204\", () => pm.response.to.have.status(204));"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "name": "8. CorrelationId renvoyé",
+            "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/api/v1/categories",
+                "auth": {
+                    "type": "noauth"
+                }
+            },
+            "event": [
+                {
+                    "listen": "test",
+                    "script": {
+                        "exec": [
+                            "pm.test(\"Code 200\", () => pm.response.to.have.status(200));",
+                            "pm.test(\"X-Correlation-Id présent\", () => pm.response.to.have.header(\"X-Correlation-Id\"));"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "name": "9. Health ready",
+            "request": {
+                "method": "GET",
+                "url": "{{baseUrl}}/health/ready",
+                "auth": {
+                    "type": "noauth"
+                }
+            },
+            "event": [
+                {
+                    "listen": "test",
+                    "script": {
+                        "exec": [
+                            "pm.test(\"Code 200\", () => pm.response.to.have.status(200));",
+                            "pm.test(\"Healthy\", () => pm.expect(pm.response.json().status).to.eql(\"Healthy\"));"
+                        ]
+                    }
+                }
+            ]
+        }
+    ]
+}

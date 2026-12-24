@@ -4,14 +4,31 @@ using System.Threading.RateLimiting;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi;
+using Serilog;
 using StockFlow.Api.Errors;
+using StockFlow.Api.Extensions;
+using StockFlow.Api.Middlewares;
 using StockFlow.Api.Security;
 using StockFlow.Application;
 using StockFlow.Application.Settings;
 using StockFlow.Infrastructure;
 using StockFlow.Infrastructure.Persistence;
 var builder = WebApplication.CreateBuilder(args);
+// ---------- 1. Logs : Serilog remplace le logger par défaut ----------
+builder.Host.UseSerilog((ctx, cfg) =>
+{
+    const string template =
+    "[{Timestamp:HH:mm:ss} {Level:u3}] {CorrelationId} {Message:lj}{NewLine}{Exception}";
+    cfg.ReadFrom.Configuration(ctx.Configuration) // niveaux : section "Serilog"
+    .Enrich.FromLogContext() // CorrelationId
+    .WriteTo.Console(outputTemplate: template);
+    // Fichier journalier, seulement si "LogFile" est configuré (Development)
+    var file = ctx.Configuration["LogFile"];
+    if (!string.IsNullOrWhiteSpace(file))
+        cfg.WriteTo.File(file, outputTemplate: template,
+        rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14);
+});
+// ---------- 2. Les couches ----------
 builder.Services
 .AddApplicationServices(builder.Configuration);
 builder.Services.AddInfrastructureServices(builder.Configuration);
@@ -26,7 +43,7 @@ builder.Services.AddApiVersioning(o =>
 })
 .AddMvc()
 .AddApiExplorer(o => { o.GroupNameFormat = "'v'VVV"; o.SubstituteApiVersionInUrl = true; });
-// ---------- 1. Authentification : valider le JWT de chaque requête ----------
+// ---------- 3. Sécurité (jour 6) ----------
 var jwt = builder.Configuration.GetSection(JwtSettings.Section).Get<JwtSettings>()
 ?? throw new InvalidOperationException("Section « Jwt » absente de la configuration");
 if (string.IsNullOrWhiteSpace(jwt.Key) || jwt.Key.Length < 32)
@@ -34,7 +51,7 @@ if (string.IsNullOrWhiteSpace(jwt.Key) || jwt.Key.Length < 32)
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 .AddJwtBearer(o =>
 {
-    o.MapInboundClaims = false; // garder "sub", "role" tels quels
+    o.MapInboundClaims = false;
     o.TokenValidationParameters = new TokenValidationParameters
     {
         ValidateIssuer = true,
@@ -44,21 +61,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         ValidateIssuerSigningKey = true,
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Key)),
         ValidateLifetime = true,
-        ClockSkew = TimeSpan.FromSeconds(30), // 5 min par défaut : trop
+        ClockSkew = TimeSpan.FromSeconds(30),
         NameClaimType = "name",
         RoleClaimType = "role"
     };
 });
-// ---------- 2. Autorisation : la matrice d'accès en politiques nommées ----------
 builder.Services.AddAuthorizationBuilder()
 .AddPolicy(Policies.CanManageCatalog, p => p.RequireRole(Roles.Admin, Roles.Manager))
 .AddPolicy(Policies.CanMoveStock, p => p.RequireRole(Roles.Admin, Roles.Manager, Roles.Storekeeper))
 .AddPolicy(Policies.CanViewStats, p => p.RequireRole(Roles.Admin, Roles.Manager));
-// ---------- 3. CORS : les fronts autorisés, liste exacte ----------
 var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
 builder.Services.AddCors(o => o.AddPolicy("Frontend", p =>
 p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod()));
-// ---------- 4. Rate limiting : 5 tentatives de login par minute et par IP ----------
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -71,39 +85,35 @@ builder.Services.AddRateLimiter(o =>
         QueueLimit = 0
     }));
 });
-// ---------- 5. Swagger avec le bouton Authorize (Swashbuckle 10) ----------
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen(o =>
-{
-    o.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
-    {
-        Type = SecuritySchemeType.Http,
-        Scheme = "bearer",
-        BearerFormat = "JWT",
-        Description = "Collez l'access token, sans le mot Bearer"
-    });
-    o.AddSecurityRequirement(document => new OpenApiSecurityRequirement
-    {
-        [new OpenApiSecuritySchemeReference("Bearer", document)] = []
-    });
-});
+// ---------- 4. Documentation, erreurs, santé ----------
+builder.Services.AddSwaggerDocumentation();
 builder.Services.AddProblemDetails();
-builder.Services.AddExceptionHandler<DomainExceptionHandler>();
+builder.Services.AddExceptionHandler<DomainExceptionHandler>(); // d'abord le métier
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>(); // puis tout le reste
+builder.Services.AddHealthChecks()
+.AddDbContextCheck<AppDbContext>("sql", tags: ["ready"]);
 var app = builder.Build();
 if (app.Environment.IsDevelopment())
     await DbSeeder.SeedAdminAsync(app.Services, app.Configuration);
 // ---------- Le pipeline : l'ordre est important ----------
+app.UseMiddleware<CorrelationIdMiddleware>(); // un identifiant pour tous les logs qui suivent
+app.UseSerilogRequestLogging(); // une ligne par requête, avec le code final
+app.UseMiddleware<RequestTimingMiddleware>();
 app.UseExceptionHandler();
-app.UseStatusCodePages(); // 401 / 403 / 429 vides → ProblemDetails
+app.UseStatusCodePages();
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
 }
 app.UseHttpsRedirection();
-app.UseCors("Frontend"); // avant l'authentification : le preflight n'a pas de jeton
-app.UseAuthentication(); // qui es-tu ?
-app.UseAuthorization(); // as-tu le droit ?
+app.UseCors("Frontend");
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseRateLimiter();
 app.MapControllers();
+app.MapStockFlowHealthChecks();
+if (app.Environment.IsDevelopment())
+    app.MapGet("/debug/boom", string () => throw new InvalidOperationException("Erreur provoquée"));
+
 app.Run();

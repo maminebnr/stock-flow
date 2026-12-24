@@ -36,5 +36,10 @@ public class ProductRepository(AppDbContext db) : IProductRepository
 
     public void Add(Product product)
     => db.Products.Add(product);
+
+    public Task<bool> ExistsAsync(int productId, CancellationToken ct)
+    
+    => db.Products.AsNoTracking().AnyAsync(p => p.Id == productId, ct);
+    
 }
 

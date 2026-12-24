@@ -1,0 +1,8 @@
+<Project>
+<PropertyGroup>
+<!-- Génère StockFlow.Api.xml à côté de la DLL -->
+<GenerateDocumentationFile>true</GenerateDocumentationFile>
+<!-- 1591 et 1573 : ne pas exiger un commentaire sur chaque membre et paramètre -->
+<NoWarn>$(NoWarn);1591;1573</NoWarn>
+</PropertyGroup>
+</Project>
