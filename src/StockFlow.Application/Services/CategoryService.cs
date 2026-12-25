@@ -1,3 +1,5 @@
+using AutoMapper;
+using Microsoft.Extensions.Caching.Memory;
 using StockFlow.Application.Dtos;
 using StockFlow.Application.Interfaces;
 using StockFlow.Domain.Entities;
@@ -7,12 +9,18 @@ namespace StockFlow.Application.Services;
 
 public sealed class CategoryService(
     ICategoryRepository categories,
-    IUnitOfWork unitOfWork) : ICategoryService
+    IUnitOfWork unitOfWork, IMapper mapper,
+    IMemoryCache cache)
+     : ICategoryService
 {
+    private const string CacheKey = "categories:all";
     public async Task<IReadOnlyList<CategoryReadDto>> GetAllAsync(CancellationToken ct)
     {
-        var items = await categories.GetAllAsync(ct);
-        return items.Select(ToDto).ToList();
+        if (cache.TryGetValue(CacheKey, out IReadOnlyList<CategoryReadDto>? cached) && cached is not null)
+            return cached; // aucune requête SQL
+        var list = mapper.Map<List<CategoryReadDto>>(await categories.GetAllAsync(ct));
+        cache.Set(CacheKey, (IReadOnlyList<CategoryReadDto>)list, TimeSpan.FromMinutes(10));
+        return list;
     }
 
     public async Task<CategoryReadDto> GetByIdAsync(int id, CancellationToken ct)
@@ -30,6 +38,7 @@ public sealed class CategoryService(
         var category = new Category { Name = dto.Name };
         categories.Add(category);
         await unitOfWork.SaveChangesAsync(ct);
+        cache.Remove(CacheKey);
         return ToDto(category);
     }
 
@@ -43,6 +52,8 @@ public sealed class CategoryService(
 
         category.Name = dto.Name;
         await unitOfWork.SaveChangesAsync(ct);
+        cache.Remove(CacheKey);
+
     }
 
     public async Task DeleteAsync(int id, CancellationToken ct)
@@ -55,6 +66,8 @@ public sealed class CategoryService(
 
         categories.Remove(category);
         await unitOfWork.SaveChangesAsync(ct);
+        cache.Remove(CacheKey);
+
     }
 
     private static CategoryReadDto ToDto(Category category)

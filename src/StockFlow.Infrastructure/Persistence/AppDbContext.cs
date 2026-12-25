@@ -19,44 +19,56 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasIndex(p => p.Sku).IsUnique();
             e.Property(p => p.Name).HasMaxLength(100).IsRequired();
             e.Property(p => p.Description).HasMaxLength(500);
-            e.Property(p => p.Barcode).HasMaxLength(50);
             e.Property(p => p.Price).HasPrecision(18, 2);
-            e.Property(p => p.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
-            var seedDate = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+          e.Property(p => p.Barcode).HasMaxLength(50);
+
+            e.HasIndex(p => p.Name); // nouveau : tri par nom
+            e.HasIndex(p => p.Price); // nouveau : tri par prix
+            
+            e.HasOne(p => p.Category).WithMany(c => c.Products)
+            .HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            var seed = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
             e.HasData(
-            new Product
+            new
             {
                 Id = 1,
                 Sku = "PRD-001",
-                CategoryId = 1,
                 Name = "Clavier mécanique",
                 Price = 189.90m,
                 Quantity = 25,
-                Barcode = "BCD-001",
-                CreatedAt = seedDate
+                ReorderLevel = 5,
+                Barcode="BRC001",
+                IsActive = true,
+                CreatedAt = seed,
+                CategoryId = 1
             },
-            new Product
+            new
             {
                 Id = 2,
                 Sku = "PRD-002",
-                CategoryId = 1,
                 Name = "Souris sans fil",
                 Price = 59.00m,
                 Quantity = 3,
-                Barcode = "BCD-002",
-                CreatedAt = seedDate
+                ReorderLevel = 5,
+                Barcode="BRC002",
+                IsActive = true,
+                CreatedAt = seed,
+                CategoryId = 1
             },
-            new Product
+            new
             {
                 Id = 3,
                 Sku = "PRD-003",
-                CategoryId = 2,
                 Name = "Écran 27 pouces",
                 Price = 899.00m,
                 Quantity = 8,
-                Barcode = "BCD-003",
-                CreatedAt = seedDate
+                ReorderLevel = 5,
+                Barcode="BRC003",
+                IsActive = true,
+                CreatedAt = seed,
+                CategoryId = 2
             });
+
         });
         mb.Entity<Category>(e =>
         {

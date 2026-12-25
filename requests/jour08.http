@@ -1,0 +1,30 @@
+@base = http://localhost:5269/api/v1
+## 1. Première page : 200, pas d'en-tête Age
+GET {{base}}/products?page=1&pageSize=2
+
+## 2. La même : 200, en-tête Age présent, aucune requête SQL dans les logs
+GET {{base}}/products?page=1&pageSize=2
+
+## 3. Tri décroissant par prix : 200
+GET {{base}}/products?sort=-price&pageSize=2
+## 4. pageSize trop grand : 400
+GET {{base}}/products?pageSize=1000000
+## 5. Connexion de l'admin
+# @name admin
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "admin@stockflow.tn", "password": "Admin@2026" }
+
+###
+## 6. Un mouvement vide le cache : 200
+POST {{base}}/products/1/movements
+Authorization: Bearer {{admin.response.body.$.accessToken}}
+Content-Type: application/json
+{ "type": "In", "quantity": 7, "reason": "Test du cache" }
+## 7. La première page montre tout de suite la nouvelle quantité : 200
+GET {{base}}/products?page=1&pageSize=2
+## 8. Catégories, deux fois : une seule requête SQL
+GET {{base}}/categories
+###
+GET {{base}}/categories

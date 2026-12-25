@@ -12,6 +12,7 @@ public static class DependencyInjection
     {
         services.AddAutoMapper(cfg => cfg.LicenseKey = config["AutoMapper:LicenseKey"],
         typeof(MappingProfile));
+        services.AddMemoryCache();
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddOptions<JwtSettings>()

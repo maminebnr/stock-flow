@@ -93,6 +93,11 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>(); // puis tout le 
 builder.Services.AddHealthChecks()
 .AddDbContextCheck<AppDbContext>("sql", tags: ["ready"]);
 var app = builder.Build();
+if (args.Contains("--seed-perf"))
+{
+await PerfSeeder.SeedAsync(app.Services);
+return;
+}
 if (app.Environment.IsDevelopment())
     await DbSeeder.SeedAdminAsync(app.Services, app.Configuration);
 // ---------- Le pipeline : l'ordre est important ----------
