@@ -1,0 +1,10 @@
+**/bin
+**/obj
+**/logs
+.git
+.vs
+.vscode
+.env
+publish
+tests
+docs
